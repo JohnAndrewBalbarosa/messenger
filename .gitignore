@@ -1,0 +1,58 @@
+/target/
+/.state/
+*.log
+*.jsonl
+__pycache__/
+
+# Local-only state, credentials, dependencies, and generated output.
+.env
+.env.*
+!.env.example
+!.env.template
+.venv/
+node_modules/
+target/
+dist/
+build/
+out/
+var/
+.state/
+.tools/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+*.pyc
+*.log
+*.jsonl
+*.sqlite*
+*.db
+*.eml
+attachments/
+backups/
+.backups/
+*storage-state*.json
+*storage_state*.json
+*cookies*.json
+config/accounts.toml
+
+# Machine-local observability identity stays local.
+/observability.project.toml
+
+# Local key material.
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Private housing searches, contact numbers, and inquiry notes.
+/research/
+
+# Source-only backup; private account caches and binary documents stay local.
+.cache/
+.accs/
+*.mp4
+*.apkg
+*.pdf
+*.docx
