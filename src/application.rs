@@ -8,6 +8,7 @@ use anyhow::Result;
 
 mod housing;
 mod inquiry;
+mod message;
 
 // Mental model: validate local state, perform one explicit command, then close the browser.
 pub async fn run(cli: Cli) -> Result<()> {
@@ -22,6 +23,7 @@ pub async fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Command::Housing { command } => housing::run(&state, command).await,
         Command::Inquiry { command } => inquiry::run(&state, command).await,
+        Command::Message { command } => message::run(&state, command).await,
         Command::Login => browser::login(&state).await,
         Command::Scan => {
             let chats = state.load()?;

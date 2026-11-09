@@ -27,26 +27,14 @@ impl Inquiry {
         purpose: &str,
         message: &str,
     ) -> Result<Self> {
-        ensure!(
-            !account.is_empty()
-                && account.len() <= 40
-                && account.bytes().all(|b| b.is_ascii_digit()),
-            "Numeric Facebook account ID ang kailangan; hindi password o cookie."
-        );
+        validate_account(account)?;
         validate_label(search_id)?;
         validate_label(purpose)?;
         ensure!(
             listing_id.len() == 64 && listing_id.bytes().all(|b| b.is_ascii_hexdigit()),
             "Invalid listing ID."
         );
-        ensure!(
-            !message.trim().is_empty()
-                && message.len() <= 4000
-                && !message
-                    .chars()
-                    .any(|c| c.is_control() && c != '\n' && c != '\t'),
-            "Kailangan ang message na 1–4000 bytes, walang unsupported control characters."
-        );
+        validate_message(message)?;
         let chat = canonical_thread(chat)?;
         let id = fingerprint(&["inquiry", account, search_id, &chat, purpose]);
         let approval_fingerprint = fingerprint(&["approval", &id, listing_id, message]);
@@ -64,6 +52,26 @@ impl Inquiry {
             receipt: None,
         })
     }
+}
+
+pub fn validate_account(account: &str) -> Result<()> {
+    ensure!(
+        !account.is_empty() && account.len() <= 40 && account.bytes().all(|b| b.is_ascii_digit()),
+        "Numeric Facebook account ID ang kailangan; hindi password o cookie."
+    );
+    Ok(())
+}
+
+pub fn validate_message(message: &str) -> Result<()> {
+    ensure!(
+        !message.trim().is_empty()
+            && message.len() <= 4000
+            && !message
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\t'),
+        "Kailangan ang message na 1–4000 bytes, walang unsupported control characters."
+    );
+    Ok(())
 }
 
 pub fn validate_label(value: &str) -> Result<()> {

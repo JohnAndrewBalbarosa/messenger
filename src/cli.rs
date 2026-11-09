@@ -23,6 +23,11 @@ pub enum Command {
         #[command(subcommand)]
         command: InquiryCommand,
     },
+    /// Direct text sa allowlisted chat; preview lang kapag walang --confirm-send.
+    Message {
+        #[command(subcommand)]
+        command: MessageCommand,
+    },
     /// Mag-manual login sa dedicated Chrome profile; hindi headless.
     Login,
     /// Basahin ang allowed chats nang headless; posibleng mag-trigger ng Seen.
@@ -146,6 +151,32 @@ pub enum InquiryCommand {
     Cancel {
         #[arg(long)]
         id: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum MessageCommand {
+    /// Preview, o i-send nang headless ang eksaktong text sa isang allowlisted chat. Walang automatic retry.
+    Send {
+        /// Numeric Facebook user ID ng naka-login na dedicated profile (hindi password o cookie).
+        #[arg(long)]
+        account_id: String,
+        /// Exact thread URL; dapat nasa `allow list`.
+        #[arg(long, value_parser = crate::config::canonical_thread)]
+        chat: String,
+        /// Single-line text. Gamitin ang --text-file para sa multi-line.
+        #[arg(
+            long,
+            conflicts_with = "text_file",
+            required_unless_present = "text_file"
+        )]
+        text: Option<String>,
+        /// UTF-8 text file, hanggang 4,000 bytes.
+        #[arg(long)]
+        text_file: Option<PathBuf>,
+        /// Kung wala ito, preview lang at walang browser na bubuksan.
+        #[arg(long)]
+        confirm_send: bool,
     },
 }
 

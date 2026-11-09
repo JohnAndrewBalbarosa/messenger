@@ -11,7 +11,8 @@ pub(super) async fn run<F>(state: &State, operation: F) -> Result<()>
 where
     F: AsyncFnOnce(&Client) -> Result<()>,
 {
-    let client = connect(state, true).await?;
+    // A connection failure happens before any page action, so nothing can have been submitted.
+    let client = connect(state, true).await.map_err(super::not_submitted)?;
     let result = tokio::select! {
         result = operation(&client) => result,
         _ = tokio::signal::ctrl_c() => Err(anyhow::anyhow!("Na-cancel ang browser operation.")),

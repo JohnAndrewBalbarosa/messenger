@@ -52,6 +52,28 @@ messenger-tasks housing shortlist --location Eastwood --max-rent 10000
   a location keyword and optional budget; it does not claim proximity or commute duration.
 - Shortlist returns latest 500 stored posts. No exhaustive coverage or landlord authenticity claim.
 
+### Direct messages to allowlisted chats
+
+```powershell
+messenger-tasks allow add "https://www.facebook.com/messages/t/THREAD_ID"
+messenger-tasks message send --account-id FACEBOOK_USER_ID --chat "https://www.facebook.com/messages/t/THREAD_ID" --text "Exact text"
+messenger-tasks message send --account-id FACEBOOK_USER_ID --chat "https://www.facebook.com/messages/t/THREAD_ID" --text "Exact text" --confirm-send
+```
+
+- Without `--confirm-send` it only prints a preview (account, chat, exact text) and opens no browser.
+- The chat must already be in the allowlist; `--text-file` (UTF-8, up to 4,000 bytes) is for multi-line text.
+- With `--confirm-send` it uses the same headless composer path as inquiries: dedicated profile,
+  account and thread verification, refusal when a matching outgoing message already exists,
+  one insertion, one Send click, then a check for new outgoing evidence.
+- Outcome: `sent` (outgoing evidence seen), `not_sent` (failed before the Send click, e.g.
+  ChromeDriver down, login expired, unsupported composer), or `uncertain` (clicked or interrupted
+  without confirmation). Uncertain attempts are never retried; review the thread yourself.
+- Ledger `direct_messages` stores account, chat, payload SHA-256 and status, never the text.
+  Limits: one active send per account, 20 `sent`/`uncertain` attempts per rolling 24 hours,
+  30 seconds apart, and the same text to the same chat is refused for one hour.
+- Still a headless Chrome session through the local ChromeDriver, not a private Messenger API.
+  English Messenger UI labels are required for the composer and outgoing evidence.
+
 ### Approved inquiries and idempotency
 
 ```powershell

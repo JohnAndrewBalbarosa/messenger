@@ -1,5 +1,8 @@
 mod actions;
 mod listings;
+mod messages;
+
+pub use messages::SendOutcome;
 #[cfg(test)]
 mod tests;
 
@@ -18,7 +21,7 @@ impl Store {
         connection.busy_timeout(Duration::from_secs(5))?;
         let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         ensure!(
-            (0..=1).contains(&version),
+            (0..=2).contains(&version),
             "Mas bago ang database schema; hindi ito io-overwrite."
         );
         connection.execute_batch(
@@ -27,9 +30,15 @@ impl Store {
         if version == 0 {
             connection.execute_batch(include_str!("schema.sql"))?;
         }
+        if version <= 1 {
+            connection.execute_batch(include_str!("migrate_v2.sql"))?;
+        }
         // Caller holds the dedicated-profile operation lock. No other live CLI send can own this row.
         let recovered = connection.execute(
             "UPDATE inquiries SET status='uncertain', approved_until=NULL WHERE status='sending'",
+            [],
+        )? + connection.execute(
+            "UPDATE direct_messages SET status='uncertain', receipt='interrupted; review the thread, never resend automatically' WHERE status='sending'",
             [],
         )?;
         if recovered > 0 {

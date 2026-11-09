@@ -1,5 +1,6 @@
 use super::*;
 use crate::{housing::listing::ListingInput, workflow::inquiry::Inquiry};
+use messages::SendOutcome;
 
 #[test]
 fn simultaneous_claims_allow_only_one_worker() {
@@ -71,13 +72,13 @@ fn unsupported_schema_fails_before_changes_and_reply_evidence_deduplicates() {
     let dir = tempfile::tempdir().unwrap();
     let future = dir.path().join("future.sqlite3");
     let connection = rusqlite::Connection::open(&future).unwrap();
-    connection.execute_batch("PRAGMA user_version=2;").unwrap();
+    connection.execute_batch("PRAGMA user_version=3;").unwrap();
     assert!(Store::open(&future).is_err());
     assert_eq!(
         connection
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        2
+        3
     );
     assert_eq!(
         connection
@@ -261,4 +262,118 @@ fn rate_limits_and_batch_validation_fail_closed() {
     };
     assert!(store.import(&[invalid]).is_err());
     assert_eq!(store.listings().unwrap().len(), 1);
+}
+
+#[test]
+fn direct_messages_claim_once_and_record_outcomes_without_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workflow.sqlite3");
+    let mut store = Store::open(&path).unwrap();
+    let chat = "https://www.facebook.com/messages/t/456";
+    let first = store.claim_message("123", chat, "Synthetic hello").unwrap();
+    assert!(
+        store.claim_message("123", chat, "Other text").is_err(),
+        "an active send blocks another claim"
+    );
+    assert_eq!(
+        store.finish_message(first, SendOutcome::Sent).unwrap(),
+        "sent"
+    );
+    assert!(store.finish_message(first, SendOutcome::Sent).is_err());
+    let stored: String = store
+        .connection
+        .query_row("SELECT group_concat(account||chat||fingerprint||coalesce(receipt,'')) FROM direct_messages", [], |r| r.get(0))
+        .unwrap();
+    assert!(
+        !stored.contains("Synthetic hello"),
+        "text is never persisted"
+    );
+    assert!(
+        store.claim_message("123", chat, "Other text").is_err(),
+        "spacing applies after a sent attempt"
+    );
+    store
+        .connection
+        .execute(
+            "UPDATE direct_messages SET attempted_at=attempted_at-31",
+            [],
+        )
+        .unwrap();
+    assert!(
+        store.claim_message("123", chat, "Synthetic hello").is_err(),
+        "same text to the same chat within an hour is a duplicate"
+    );
+    let second = store.claim_message("123", chat, "Other text").unwrap();
+    assert_eq!(
+        store.finish_message(second, SendOutcome::NotSent).unwrap(),
+        "not_sent"
+    );
+    let retry = store.claim_message("123", chat, "Other text").unwrap();
+    drop(store);
+    let reopened = Store::open(&path).unwrap();
+    let status: String = reopened
+        .connection
+        .query_row(
+            "SELECT status FROM direct_messages WHERE id=?1",
+            [retry],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        status, "uncertain",
+        "interrupted sends recover as uncertain"
+    );
+}
+
+#[test]
+fn direct_message_daily_limit_counts_sent_and_uncertain_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("workflow.sqlite3")).unwrap();
+    let chat = "https://www.facebook.com/messages/t/456";
+    for index in 0..messages::DAILY_LIMIT {
+        let id = store
+            .claim_message("123", chat, &format!("Synthetic {index}"))
+            .unwrap();
+        let outcome = if index % 2 == 0 {
+            SendOutcome::Sent
+        } else {
+            SendOutcome::Uncertain
+        };
+        store.finish_message(id, outcome).unwrap();
+        store
+            .connection
+            .execute(
+                "UPDATE direct_messages SET attempted_at=attempted_at-31",
+                [],
+            )
+            .unwrap();
+    }
+    assert!(store.claim_message("123", chat, "One too many").is_err());
+    assert!(
+        store
+            .claim_message("999", chat, "Different account")
+            .is_ok(),
+        "limits are per account"
+    );
+}
+
+#[test]
+fn version_one_database_migrates_without_losing_inquiries() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workflow.sqlite3");
+    let (store, job) = setup(&path);
+    store
+        .connection
+        .execute_batch("DROP TABLE direct_messages; PRAGMA user_version=1;")
+        .unwrap();
+    drop(store);
+    let reopened = Store::open(&path).unwrap();
+    assert_eq!(reopened.inquiry(&job.id).unwrap().status, "draft");
+    assert_eq!(
+        reopened
+            .connection
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
 }

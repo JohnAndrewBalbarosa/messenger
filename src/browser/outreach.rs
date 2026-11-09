@@ -10,6 +10,38 @@ pub(super) async fn submit(
     chat: &str,
     message: &str,
 ) -> Result<()> {
+    prepare(client, account, chat, message)
+        .await
+        .map_err(super::not_submitted)?;
+    let submitted = client
+        .execute(
+            include_str!("composer.js"),
+            vec![json!("submit"), json!(message)],
+        )
+        .await
+        .map_err(|_| {
+            anyhow::anyhow!("Uncertain ang submission; huwag i-retry nang walang reconciliation.")
+        })?;
+    // composer.js re-checks everything and clicks only as its final step, so ok:false means no click.
+    if submitted["ok"] != true {
+        return Err(super::not_submitted(anyhow::anyhow!(
+            "Hindi nakumpirma ang Send action; walang na-click."
+        )));
+    }
+    for _ in 0..10 {
+        verify_thread(client, chat).await?;
+        if outgoing_count(client, message).await? > 0 {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    anyhow::bail!(
+        "Uncertain ang delivery; tingnan ang thread bago magdesisyon. Walang automatic resend."
+    )
+}
+
+// Everything before the Send click: any failure here means nothing was submitted.
+async fn prepare(client: &Client, account: &str, chat: &str, message: &str) -> Result<()> {
     client
         .goto(chat)
         .await
@@ -33,26 +65,7 @@ pub(super) async fn submit(
     );
     verify_thread(client, chat).await?;
     verify_account(client, account).await?;
-    let submitted = client
-        .execute(
-            include_str!("composer.js"),
-            vec![json!("submit"), json!(message)],
-        )
-        .await
-        .map_err(|_| {
-            anyhow::anyhow!("Uncertain ang submission; huwag i-retry nang walang reconciliation.")
-        })?;
-    ensure!(submitted["ok"] == true, "Hindi nakumpirma ang Send action.");
-    for _ in 0..10 {
-        verify_thread(client, chat).await?;
-        if outgoing_count(client, message).await? > 0 {
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    anyhow::bail!(
-        "Uncertain ang delivery; tingnan ang thread bago magdesisyon. Walang automatic resend."
-    )
+    Ok(())
 }
 
 async fn wait_for_thread(client: &Client, chat: &str) -> Result<()> {

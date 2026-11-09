@@ -142,7 +142,7 @@ fn enforce_rate_limit(connection: &rusqlite::Connection, account: &str, time: i6
     Ok(())
 }
 
-fn now() -> Result<i64> {
+pub(super) fn now() -> Result<i64> {
     i64::try_from(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)

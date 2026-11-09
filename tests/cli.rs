@@ -34,6 +34,48 @@ fn discovery_commands_are_available_and_validate_before_browser_access() {
 }
 
 #[test]
+fn message_send_validates_arguments_before_browser_access() {
+    let help = Command::new(env!("CARGO_BIN_EXE_messenger-tasks"))
+        .args(["message", "send", "--help"])
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let chat = "https://www.facebook.com/messages/t/1";
+    for args in [
+        vec!["message", "send", "--account-id", "1", "--chat", chat],
+        vec![
+            "message",
+            "send",
+            "--account-id",
+            "1",
+            "--chat",
+            "https://evil.test/t/1",
+            "--text",
+            "hi",
+        ],
+        vec![
+            "message",
+            "send",
+            "--account-id",
+            "1",
+            "--chat",
+            chat,
+            "--text",
+            "hi",
+            "--text-file",
+            "x.txt",
+        ],
+    ] {
+        let result = Command::new(env!("CARGO_BIN_EXE_messenger-tasks"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(2));
+        assert!(!String::from_utf8_lossy(&result.stderr).contains("browser.connect"));
+    }
+}
+
+#[test]
 fn offline_analysis_runs_end_to_end() {
     let result = Command::new(env!("CARGO_BIN_EXE_messenger-tasks"))
         .args(["analyze", "--input", "tests/fixtures/messages.json"])

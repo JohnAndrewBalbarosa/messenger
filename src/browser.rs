@@ -17,6 +17,32 @@ mod session;
 
 use auth::{is_authenticated, verify_thread};
 
+/// Marks a failure that happened before the Send click, so nothing was submitted.
+/// Any other send error must be treated as uncertain and never retried automatically.
+#[derive(Debug)]
+pub struct NotSubmitted(anyhow::Error);
+
+impl std::fmt::Display for NotSubmitted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::error::Error for NotSubmitted {}
+
+pub(crate) fn not_submitted(error: anyhow::Error) -> anyhow::Error {
+    anyhow::Error::new(NotSubmitted(error))
+}
+
+pub fn was_not_submitted(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<NotSubmitted>().is_some()
+}
+
+/// Headless send of one exact text to one exact thread; same guarded composer path as inquiries.
+pub async fn send_message(state: &State, account: &str, chat: &str, message: &str) -> Result<()> {
+    send_inquiry(state, account, chat, message).await
+}
+
 pub async fn browse(
     state: &State,
     query: Option<&str>,
@@ -82,4 +108,20 @@ pub async fn read_replies(state: &State, account: &str, chat: &str) -> Result<se
     })
     .await?;
     report.ok_or_else(|| anyhow::anyhow!("Walang reply evidence."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_marked_errors_count_as_not_submitted() {
+        let marked = not_submitted(anyhow::anyhow!("composer not ready"));
+        assert!(was_not_submitted(&marked));
+        assert_eq!(marked.to_string(), "composer not ready");
+        assert!(!was_not_submitted(&anyhow::anyhow!("click timed out")));
+        let wrapped: Result<()> = Err(marked);
+        let wrapped = anyhow::Context::context(wrapped, "outer").unwrap_err();
+        assert!(was_not_submitted(&wrapped), "context keeps the marker");
+    }
 }
