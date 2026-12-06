@@ -35,7 +35,14 @@ async fn connect(state: &State, headless: bool) -> Result<Client> {
     if headless {
         args.push("--headless=new".into());
     }
-    let caps = json!({"browserName": "chrome", "goog:chromeOptions": {"args": args},
+    let mut chrome_options = json!({"args": args});
+    // Optional: point ChromeDriver at a portable Chrome (e.g. Chrome for Testing).
+    if let Ok(binary) = std::env::var("MESSENGER_CHROME_BINARY")
+        && !binary.trim().is_empty()
+    {
+        chrome_options["binary"] = json!(binary);
+    }
+    let caps = json!({"browserName": "chrome", "goog:chromeOptions": chrome_options,
         "timeouts": {"pageLoad": 30000, "script": 10000, "implicit": 0}});
     events::emit("browser.connect", "running");
     tokio::time::timeout(

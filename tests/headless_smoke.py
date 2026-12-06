@@ -1,6 +1,7 @@
 """Real headless Chrome smoke against synthetic local HTML; never visits Facebook."""
 import argparse
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -35,10 +36,16 @@ def main():
                     raise RuntimeError("Synthetic ChromeDriver exited before readiness") from None
                 time.sleep(0.25)
         with tempfile.TemporaryDirectory(prefix="messenger-headless-test-") as profile:
+            chrome_options = {
+                "args": ["--headless=new", "--disable-extensions", f"--user-data-dir={profile}"]
+            }
+            # Optional portable Chrome (same variable the CLI honours).
+            binary = os.environ.get("MESSENGER_CHROME_BINARY", "").strip()
+            if binary:
+                chrome_options["binary"] = binary
             result = request(base + "/session", {
-                "capabilities": {"alwaysMatch": {"browserName": "chrome", "goog:chromeOptions": {
-                    "args": ["--headless=new", "--disable-extensions", f"--user-data-dir={profile}"]
-                }}}
+                "capabilities": {"alwaysMatch": {"browserName": "chrome",
+                                                 "goog:chromeOptions": chrome_options}}
             })
             session = base + "/session/" + result["sessionId"]
             run_fixture(session)

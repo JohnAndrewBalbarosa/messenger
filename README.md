@@ -173,6 +173,10 @@ Kailangan: Rust 1.89+, Google Chrome, at compatible ChromeDriver sa PATH. Kunin 
 
 Sa kasalukuyang machine, wala ang MSVC `link.exe`. May installed Rust GNU toolchain at MSYS2 GCC; gamitin ang `cargo +1.98.0-x86_64-pc-windows-gnu` sa halip na `cargo` sa mga command sa ibaba. Walang global toolchain setting na binago.
 
+Optional: kung portable Chrome (hal. Chrome for Testing) ang gamit at walang system Chrome, i-set ang
+`MESSENGER_CHROME_BINARY` sa full path ng `chrome.exe`. Ginagamit ito ng CLI at ng `tests/headless_smoke.py`;
+kapag hindi naka-set, walang nagbabago.
+
 Sa hiwalay na terminal, patakbuhin ang trusted driver at panatilihing loopback-only:
 
 ```powershell
